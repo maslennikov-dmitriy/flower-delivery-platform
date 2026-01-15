@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Navigation from '@/components/Navigation';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -7,47 +7,148 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import Icon from '@/components/ui/icon';
 
+interface Shop {
+  id: number;
+  name: string;
+  address: string;
+  district: string;
+  phone: string;
+  latitude: number;
+  longitude: number;
+  rating: number;
+  reviews_count: number;
+  working_hours: string;
+  isOpen?: boolean;
+  distance?: number;
+}
+
 export default function Shops() {
   const [searchQuery, setSearchQuery] = useState('');
+  const [shops, setShops] = useState<Shop[]>([]);
+  const [mapLoaded, setMapLoaded] = useState(false);
+  const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
 
-  const shops = [
-    {
-      id: 1,
-      name: 'Цветочная лавка',
-      address: 'ул. Ленина, 45',
-      district: 'Центральный',
-      distance: 0.8,
-      rating: 4.9,
-      reviews: 234,
-      workingHours: '9:00 - 21:00',
-      phone: '+7 (999) 123-45-67',
-      isOpen: true,
-    },
-    {
-      id: 2,
-      name: 'Флора Арт',
-      address: 'пр. Мира, 128',
-      district: 'Советский',
-      distance: 1.2,
-      rating: 4.8,
-      reviews: 189,
-      workingHours: '8:00 - 22:00',
-      phone: '+7 (999) 234-56-78',
-      isOpen: true,
-    },
-    {
-      id: 3,
-      name: 'Букет Экспресс',
-      address: 'ул. Пушкина, 89',
-      district: 'Железнодорожный',
-      distance: 2.5,
-      rating: 4.7,
-      reviews: 156,
-      workingHours: '10:00 - 20:00',
-      phone: '+7 (999) 345-67-89',
-      isOpen: false,
-    },
-  ];
+  useEffect(() => {
+    fetchShops();
+    loadYandexMaps();
+  }, []);
+
+  const fetchShops = async () => {
+    try {
+      const response = await fetch('https://functions.poehali.dev/4a3e55c0-cccd-405d-b69e-56c4cc3d908a');
+      const data = await response.json();
+      setShops(data);
+    } catch (error) {
+      console.error('Ошибка загрузки магазинов:', error);
+    }
+  };
+
+  const loadYandexMaps = () => {
+    if (window.ymaps) {
+      setMapLoaded(true);
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://api-maps.yandex.ru/2.1/?lang=ru_RU&apikey=YOUR_API_KEY';
+    script.async = true;
+    script.onload = () => {
+      window.ymaps.ready(() => {
+        setMapLoaded(true);
+        initMap();
+      });
+    };
+    document.head.appendChild(script);
+  };
+
+  const initMap = () => {
+    const mapElement = document.getElementById('yandex-map');
+    if (!mapElement || !window.ymaps) return;
+
+    const map = new window.ymaps.Map('yandex-map', {
+      center: [55.751244, 37.618423],
+      zoom: 12,
+      controls: ['zoomControl', 'fullscreenControl', 'geolocationControl'],
+    });
+
+    shops.forEach((shop) => {
+      const placemark = new window.ymaps.Placemark(
+        [shop.latitude, shop.longitude],
+        {
+          balloonContent: `
+            <div style="padding: 10px;">
+              <h3 style="margin: 0 0 8px 0; font-size: 16px; font-weight: 600;">${shop.name}</h3>
+              <p style="margin: 4px 0; color: #666;">${shop.address}</p>
+              <p style="margin: 4px 0; color: #666;">⭐ ${shop.rating} (${shop.reviews_count} отзывов)</p>
+              <p style="margin: 4px 0; color: #666;">🕐 ${shop.working_hours}</p>
+              <p style="margin: 4px 0; color: #666;">📞 ${shop.phone}</p>
+            </div>
+          `,
+        },
+        {
+          preset: 'islands#pinkFlowerIcon',
+        }
+      );
+      map.geoObjects.add(placemark);
+    });
+  };
+
+  const getUserLocation = () => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const coords: [number, number] = [position.coords.latitude, position.coords.longitude];
+          setUserLocation(coords);
+          
+          if (window.ymaps && mapLoaded) {
+            const mapElement = document.getElementById('yandex-map');
+            if (mapElement) {
+              const map = new window.ymaps.Map('yandex-map', {
+                center: coords,
+                zoom: 14,
+                controls: ['zoomControl', 'fullscreenControl'],
+              });
+
+              const userPlacemark = new window.ymaps.Placemark(coords, {}, {
+                preset: 'islands#blueCircleDotIcon',
+              });
+              map.geoObjects.add(userPlacemark);
+
+              shops.forEach((shop) => {
+                const placemark = new window.ymaps.Placemark(
+                  [shop.latitude, shop.longitude],
+                  {
+                    balloonContent: `
+                      <div style="padding: 10px;">
+                        <h3 style="margin: 0 0 8px 0; font-size: 16px; font-weight: 600;">${shop.name}</h3>
+                        <p style="margin: 4px 0; color: #666;">${shop.address}</p>
+                        <p style="margin: 4px 0; color: #666;">⭐ ${shop.rating} (${shop.reviews_count} отзывов)</p>
+                        <p style="margin: 4px 0; color: #666;">🕐 ${shop.working_hours}</p>
+                        <p style="margin: 4px 0; color: #666;">📞 ${shop.phone}</p>
+                      </div>
+                    `,
+                  },
+                  {
+                    preset: 'islands#pinkFlowerIcon',
+                  }
+                );
+                map.geoObjects.add(placemark);
+              });
+            }
+          }
+        },
+        (error) => {
+          console.error('Ошибка геолокации:', error);
+        }
+      );
+    }
+  };
+
+  useEffect(() => {
+    if (mapLoaded && shops.length > 0) {
+      initMap();
+    }
+  }, [mapLoaded, shops]);
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-purple-50 to-white">
@@ -85,69 +186,83 @@ export default function Shops() {
 
           <TabsContent value="map" className="space-y-6">
             <Card className="overflow-hidden">
-              <div className="h-96 bg-muted flex items-center justify-center relative">
-                <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-secondary/10"></div>
-                <div className="relative text-center space-y-4">
-                  <Icon name="MapPin" size={64} className="mx-auto text-primary" />
-                  <p className="text-lg text-muted-foreground">Интерактивная карта магазинов</p>
-                  <Button>
-                    <Icon name="Navigation" className="mr-2" size={18} />
-                    Определить моё местоположение
-                  </Button>
-                </div>
+              <div id="yandex-map" className="h-96 bg-muted relative">
+                {!mapLoaded && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-primary/10 to-secondary/10">
+                    <div className="text-center space-y-4">
+                      <Icon name="MapPin" size={64} className="mx-auto text-primary animate-pulse" />
+                      <p className="text-lg text-muted-foreground">Загрузка карты...</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="p-4 bg-white border-t">
+                <Button onClick={getUserLocation} className="w-full sm:w-auto">
+                  <Icon name="Navigation" className="mr-2" size={18} />
+                  Показать моё местоположение
+                </Button>
               </div>
             </Card>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {shops.map((shop) => (
-                <Card key={shop.id} className="hover:shadow-lg transition-shadow">
-                  <CardContent className="p-6 space-y-4">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <h3 className="font-semibold text-xl mb-1">{shop.name}</h3>
-                        <p className="text-sm text-muted-foreground">{shop.district} район</p>
-                      </div>
-                      <Badge variant={shop.isOpen ? 'default' : 'secondary'}>
-                        {shop.isOpen ? 'Открыто' : 'Закрыто'}
-                      </Badge>
-                    </div>
+              {shops.map((shop) => {
+                const currentHour = new Date().getHours();
+                const [openHour] = shop.working_hours.split('-')[0].split(':').map(Number);
+                const [closeHour] = shop.working_hours.split('-')[1].split(':').map(Number);
+                const isOpen = currentHour >= openHour && currentHour < closeHour;
 
-                    <div className="space-y-2 text-sm">
-                      <div className="flex items-center gap-2">
-                        <Icon name="MapPin" size={16} className="text-muted-foreground" />
-                        <span>{shop.address}</span>
+                return (
+                  <Card key={shop.id} className="hover:shadow-lg transition-shadow">
+                    <CardContent className="p-6 space-y-4">
+                      <div className="flex items-start justify-between">
+                        <div>
+                          <h3 className="font-semibold text-xl mb-1">{shop.name}</h3>
+                          <p className="text-sm text-muted-foreground">{shop.district}</p>
+                        </div>
+                        <Badge variant={isOpen ? 'default' : 'secondary'}>
+                          {isOpen ? 'Открыто' : 'Закрыто'}
+                        </Badge>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Icon name="Navigation" size={16} className="text-muted-foreground" />
-                        <span>{shop.distance} км от вас</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Icon name="Clock" size={16} className="text-muted-foreground" />
-                        <span>{shop.workingHours}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Icon name="Phone" size={16} className="text-muted-foreground" />
-                        <span>{shop.phone}</span>
-                      </div>
-                    </div>
 
-                    <div className="flex items-center gap-2 pt-2 border-t">
-                      <Icon name="Star" size={16} className="text-yellow-500 fill-yellow-500" />
-                      <span className="font-semibold">{shop.rating}</span>
-                      <span className="text-sm text-muted-foreground">({shop.reviews} отзывов)</span>
-                    </div>
+                      <div className="space-y-2 text-sm">
+                        <div className="flex items-center gap-2">
+                          <Icon name="MapPin" size={16} className="text-muted-foreground" />
+                          <span>{shop.address}</span>
+                        </div>
+                        {shop.distance && (
+                          <div className="flex items-center gap-2">
+                            <Icon name="Navigation" size={16} className="text-muted-foreground" />
+                            <span>{shop.distance.toFixed(1)} км от вас</span>
+                          </div>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <Icon name="Clock" size={16} className="text-muted-foreground" />
+                          <span>{shop.working_hours}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Icon name="Phone" size={16} className="text-muted-foreground" />
+                          <span>{shop.phone}</span>
+                        </div>
+                      </div>
 
-                    <div className="flex gap-2">
-                      <Button className="flex-1 bg-gradient-to-r from-primary to-secondary">
-                        Выбрать магазин
-                      </Button>
-                      <Button variant="outline" size="icon">
-                        <Icon name="ExternalLink" size={18} />
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+                      <div className="flex items-center gap-2 pt-2 border-t">
+                        <Icon name="Star" size={16} className="text-yellow-500 fill-yellow-500" />
+                        <span className="font-semibold">{shop.rating}</span>
+                        <span className="text-sm text-muted-foreground">({shop.reviews_count} отзывов)</span>
+                      </div>
+
+                      <div className="flex gap-2">
+                        <Button className="flex-1 bg-gradient-to-r from-primary to-secondary">
+                          Выбрать магазин
+                        </Button>
+                        <Button variant="outline" size="icon">
+                          <Icon name="ExternalLink" size={18} />
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
             </div>
           </TabsContent>
 

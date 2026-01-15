@@ -1,0 +1,19 @@
+{
+  "tests": [
+    {
+      "name": "Get all shops",
+      "method": "GET",
+      "path": "/",
+      "expectedStatus": 200,
+      "expectedBody": {
+        "0": {
+          "id": "number",
+          "name": "string",
+          "address": "string",
+          "rating": "number"
+        }
+      },
+      "bodyMatcher": "partial"
+    }
+  ]
+}

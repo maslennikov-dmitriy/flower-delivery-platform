@@ -29,10 +29,41 @@ export default function Cart() {
   ]);
 
   const [deliveryMethod, setDeliveryMethod] = useState('delivery');
+  const [isProcessing, setIsProcessing] = useState(false);
 
   const subtotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const deliveryFee = deliveryMethod === 'delivery' ? 300 : 0;
   const total = subtotal + deliveryFee;
+
+  const handlePayment = async () => {
+    setIsProcessing(true);
+    try {
+      const response = await fetch('https://functions.poehali.dev/19639743-7511-4da2-a16f-500b3d28ff23', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: total,
+          description: `Заказ цветов: ${cartItems.map(item => item.name).join(', ')}`,
+          return_url: window.location.origin + '/profile',
+        }),
+      });
+
+      const data = await response.json();
+
+      if (data.confirmation_url) {
+        window.location.href = data.confirmation_url;
+      } else {
+        alert('Ошибка создания платежа. Проверьте настройки ЮKassa.');
+      }
+    } catch (error) {
+      console.error('Ошибка оплаты:', error);
+      alert('Ошибка при создании платежа');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-purple-50 to-white">
@@ -182,9 +213,14 @@ export default function Cart() {
                   </div>
                 </div>
 
-                <Button size="lg" className="w-full bg-gradient-to-r from-primary to-secondary hover:opacity-90">
+                <Button 
+                  size="lg" 
+                  className="w-full bg-gradient-to-r from-primary to-secondary hover:opacity-90"
+                  onClick={handlePayment}
+                  disabled={isProcessing}
+                >
                   <Icon name="CreditCard" className="mr-2" size={20} />
-                  Оплатить онлайн
+                  {isProcessing ? 'Обработка...' : 'Оплатить онлайн'}
                 </Button>
 
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">

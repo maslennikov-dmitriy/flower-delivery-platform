@@ -1,0 +1,18 @@
+{
+  "tests": [
+    {
+      "name": "Create payment without credentials",
+      "method": "POST",
+      "path": "/",
+      "body": {
+        "amount": 3500,
+        "description": "Test payment"
+      },
+      "expectedStatus": 500,
+      "expectedBody": {
+        "error": "string"
+      },
+      "bodyMatcher": "partial"
+    }
+  ]
+}
